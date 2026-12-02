@@ -8,14 +8,14 @@ seconds_left db 120
 tick_acc dw 0
 GAUNTLET_Y equ 152
 GAUNTLET_STEP equ 6        ; pixels moved per tick
-GAUNTLET_MAX  equ 296      ; 320 - 24, the right wall
+GAUNTLET_MAX  equ 296      ; 320(size of screen) - 24(size of the sprite), the right wall
 gauntlet_x dw 148
-OBJ_COUNT  equ 6
-OBJ_SIZE   equ 8
+OBJ_COUNT  equ 6			;the falling objects
+OBJ_SIZE   equ 8			;max no. of objects that can be on the screen at a time
 FALL_SPEED equ 2
-FALL_LIMIT equ 152
-spawn_wait db 0
-COLLIDE_X  equ 20
+FALL_LIMIT equ 152			;when an object reaches y=152, it is erased (falls into lava)
+spawn_wait db 0				;this variable goes up till SPAWN_DELAY(20)(line 452 par). when it reaches 20,a new object spawns
+COLLIDE_X  equ 20			;if object is 20 pixels away from gauntlet, it is caught
 COLLIDE_Y  equ 20
 bg_seg dw 0
 STATE_START equ 0
@@ -73,10 +73,10 @@ do_play:
     call update_timer				;sets the state to 2(end) when timer hits 0
     cmp byte [state],STATE_PLAY    ;the timer may have ended the game
     jne main_loop					;if state is still play then we continue wrna go back to main
-    call move_gauntlet
-	call spawn_object
-    call update_objects
-    call check_collisions
+    call move_gauntlet				;Moves the player left or right.	
+	call spawn_object				;Possibly adds a new object at the top.
+    call update_objects				;Moves every object down 2 pixels and redraws it.
+    call check_collisions			;Tests whether the gauntlet caught anything.
     cmp byte [state],STATE_PLAY
     jne main_loop
     call draw_gauntlet
@@ -445,9 +445,9 @@ init_objects:
     push bx
     mov bx,objects
 io_loop:
-    mov word [bx+6],0
-    add bx,OBJ_SIZE
-    cmp bx,objects_end
+    mov word [bx+6],0	;clears the active word of the slot, i.e. active = 0
+    add bx,OBJ_SIZE		;moves the pointer to the slot of the next object
+    cmp bx,objects_end	;if pointer is at the end of the objects slot arr, loop stops
     jb io_loop
     pop bx
     ret
@@ -462,25 +462,25 @@ update_objects:
     push di
     mov bx,objects
 uo_loop:
-    cmp word [bx+6],0
+    cmp word [bx+6],0	;if slot is inactive, move on to the next slot
     je uo_next
     mov cx,[bx]
     mov dx,[bx+2]
     call erase_sprite
-    add dx,FALL_SPEED
+    add dx,FALL_SPEED	;move the object 2px down
     cmp dx,FALL_LIMIT
-    jbe uo_draw
+    jbe uo_draw			;if it has not reached the lava, draw it
     mov word [bx+6],0
     jmp uo_next
 uo_draw:
-    mov [bx+2],dx
-    mov di,[bx+4]
-    shl di,1
-    mov si,[obj_sprites+di]
+    mov [bx+2],dx			;slot's y is updated to the new one
+    mov di,[bx+4]			;di will be the index of the object type in the obj_sprites array
+    shl di,1					;e.g: type is 4. di = 8 then. so in the obj_sprites, 8th index object will be of type 4
+    mov si,[obj_sprites+di]		;di only had the index. si has the element in the array(which is the address of the sprite of that object).
     call draw_sprite
 uo_next:
     add bx,OBJ_SIZE
-    cmp bx,objects_end
+    cmp bx,objects_end		;keep going on until all the objects are updated
     jb uo_loop
     pop di
     pop si
@@ -500,16 +500,16 @@ seed_rand:
     mov [rand_seed],ax
     pop ax
     ret
-
-; returns AX = pseudo-random 0..65535 (16-bit LCG: seed = seed*25173 + 13849)
+	
+;Some LCG formula i found online
 rand:
     push dx
     mov ax,[rand_seed]
     mov dx,25173
-    mul dx                  ; DX:AX = AX*25173, we keep the low word in AX
+    mul dx
     add ax,13849
     mov [rand_seed],ax
-    xor al,ah               ; mix high byte into low byte (low bits of an LCG are weak)
+    xor al,ah
     pop dx
     ret
 
@@ -526,37 +526,39 @@ spawn_object:
     mov bx,objects
 so_find:
     cmp word [bx+6],0       ; active = 0 means free
-    je so_free
+    je so_free				;free slot mein hum 
     add bx,OBJ_SIZE
     cmp bx,objects_end
     jb so_find
     jmp so_done             ; no free slot: do nothing
 so_free:
-    call rand               ; x = random 0..296
-    xor dx,dx
-    mov cx,297
-    div cx                  ; remainder in DX
-    mov [bx],dx
-    mov word [bx+2],12      ; y = 12
-    call rand               ; roll 0..99
+    call rand               ; ax = random 0..296
+	;the remainder is generated from a random number, all below is done to make sure the random num is  bw 0 - 296. which is the width of the screen
+    xor dx,dx				; clears dx for division
+    mov cx,297				; any number divided by 297 gives a number bw 0 - 296 as remainder
+    div cx                  ; remainder in dx
+    mov [bx],dx				; the remainder goes into the x of this objects slot
+	
+    mov word [bx+2],12      ; y = 12, Starting height
+    call rand               ; roll 0..99, stone 
     xor dx,dx
     mov cx,100
     div cx
     cmp dx,75
-    jae so_weapon           ; 75..99 (25%) = weapon
-    call rand               ; stone: type = random 0..5
+    jae so_weapon           ; if remainder >= 75, then = weapon. hence, 25% chance of spawning a weapon
+    call rand               ; else, stone
     xor dx,dx
-    mov cx,6
+    mov cx,6				; any random num/6 gives a remainder bw 0-5. which we use to choose which stone to spawn
     div cx
     jmp so_type
 so_weapon:
-    call rand               ; weapon: type = 6 + random 0..2
-    xor dx,dx
+    call rand               ; as the range for weapons is 6-8, weapon: type = 6 + random num bw (0 - 2)
+    xor dx,dx				; any random num/3 gives a remainder bw 0-2. which we use to choose which weapon to spawn
     mov cx,3
     div cx
     add dx,6
 so_type:
-    mov [bx+4],dx
+    mov [bx+4],dx			; stores the type
     mov word [bx+6],1       ; slot is now active
 so_done:
     pop dx
@@ -565,17 +567,17 @@ so_done:
     pop ax
     ret
 
-objects:
-    times OBJ_COUNT dw 0,0,0,0
-objects_end:
+objects:			;used as an index of the first slot
+    times OBJ_COUNT dw 0,0,0,0		;each slot belongs to an object
+	;for each object: x, y, type(stones or weapons), active 
+objects_end:		;used as an index of the last slot
 
 obj_sprites:
     dw sprite_stone_space,sprite_stone_mind,sprite_stone_reality,sprite_stone_power,sprite_stone_time,sprite_stone_soul
     dw sprite_arc,sprite_shield,sprite_mjolnir
 	
-; for every active object: is it overlapping the gauntlet?
-; Boxes are 24x24, but we count a catch only when they are closer than 20 px both ways,
-; so a near miss on the transparent edge of a sprite does not count
+; this routine runs once per frame, right after the objects,
+; have moved to check if it is in contact with the gauntlet.
 check_collisions:
     push ax
     push bx
@@ -584,36 +586,43 @@ check_collisions:
     mov bx,objects
 cc_loop:
     cmp word [bx+6],0
-    je cc_next
-    mov ax,[bx]            ; |object x - gauntlet x|
-    sub ax,[gauntlet_x]
-    jns cc_x_ok
-    neg ax
+    je cc_next				;if slot empty, nothing to check, we skip.
+	
+	;checking for collision on x-axis
+    mov ax,[bx]             ;ax = x of the object
+    sub ax,[gauntlet_x]		;object x - gauntlet x = +ve if object is to the right of the gauntlet and vice versa
+    jns cc_x_ok				;if ax>=0, jmp.
+    neg ax					; if ax<0, neg ax makes it +ve.
+;now ax is simply just the distance bw the gauntlet and the object, no direction(sign)
 cc_x_ok:
-    cmp ax,COLLIDE_X
+    cmp ax,COLLIDE_X	;checking if it is colliding
     jae cc_next
-    mov ax,[bx+2]          ; |object y - gauntlet y|
+	
+	;checking for collision on y-axis
+    mov ax,[bx+2]          ;;ax = x of the object and all else similar to x-axis check
     sub ax,GAUNTLET_Y
     jns cc_y_ok
     neg ax
 cc_y_ok:
     cmp ax,COLLIDE_Y
     jae cc_next
-    mov cx,[bx]            ; caught: take the object off the screen and free its slot
-    mov dx,[bx+2]
-    call erase_sprite
-    mov word [bx+6],0
-    mov ax,[bx+4]          ; AX = object type
+	
+	;if both dont fire a jmp, there is a collision.
+    mov cx,[bx]				;cx = x
+    mov dx,[bx+2]			;dx = y
+    call erase_sprite		;the parameters for erase_sprite
+    mov word [bx+6],0		;active = 0
+    mov ax,[bx+4]          ;ax = object type
     cmp ax,6
-    jae cc_weapon
-    call add_score         ; a stone (type 0-5)
+    jae cc_weapon			;type is bw 6 - 8 => collision is with a weapon
+    call add_score         ;otherwise with a stone (type 0-5)
     jmp cc_next
 cc_weapon:
-    call on_weapon         ; a weapon (type 6-8): game over, stop checking
+    call on_weapon         ;it is a weapon, game over. stop checking and exit the loop
     jmp cc_done
 cc_next:
-    add bx,OBJ_SIZE
-    cmp bx,objects_end
+    add bx,OBJ_SIZE			;if bx is still below the end of the table, repeat the loop.
+    cmp bx,objects_end		;otherwise fall through to cc_done
     jb cc_loop
 cc_done:
     pop dx
@@ -622,7 +631,8 @@ cc_done:
     pop ax
     ret
 
-; AX = stone type 0..5. Adds 5/10/15 to the score and redraws it
+;ax = stone type 0..5. looks up how many points this stone is worth,
+;adds 5/10/15 to the score, and redraws the score on screen straight away
 add_score:
     push ax
     push bx
@@ -652,15 +662,15 @@ on_weapon:
     mov byte [state],STATE_ENDED
     call draw_end_menu      ; draws the whole end screen (menus.asm)
     cmp bx,6
-    jb ow_done
+    jb ow_done			;if type < 6, invalid.
     cmp bx,8
-    ja ow_done
-    sub bx,6                ; 0..2
-    shl bx,1                ; word table: 2 bytes per entry
+    ja ow_done			;if type > 8, invalid.
+    sub bx,6                ; turn 6 - 8 to 0 - 2 for the array
+    shl bx,1                ; index*2 cus array is dw
     mov si,[weapon_name_ptrs+bx]
     mov dh,9                ; row 9: between the caught line and the score box
     mov bl,6                ; white
-    call print_str_center
+    call print_str_center	;parameters for print_str_center
 ow_done:
     pop si
     pop dx
@@ -687,6 +697,7 @@ draw_gauntlet:
     ret
 
 ; moves the gauntlet one step if left/right is held
+; runs once per frame and moves the player
 move_gauntlet:
     push ax
     push cx
@@ -694,19 +705,19 @@ move_gauntlet:
     mov ax,[gauntlet_x]
     cmp byte [key_left],0
     je mg_no_left
-    sub ax,GAUNTLET_STEP
-    jnc mg_no_left         ; no borrow: still on screen
-    xor ax,ax              ; went below 0: stop at the left wall
+    sub ax,GAUNTLET_STEP	;ax has gauntlet's x coord. it is minus-ed when we want to move left
+    jnc mg_no_left         ; if subtracting makes ax<0, meaning gauntlet is going off the screen,
+    xor ax,ax              ; then we do ax = 0 to make sure the gauntlet goes to the left wall, not beyond it.
 mg_no_left:
     cmp byte [key_right],0
     je mg_no_right
     add ax,GAUNTLET_STEP
     cmp ax,GAUNTLET_MAX
-    jbe mg_no_right
-    mov ax,GAUNTLET_MAX    ; stop at the right wall
+    jbe mg_no_right			;skip ax = gauntlet_max if not going beyond the right wall
+    mov ax,GAUNTLET_MAX    ;if gauntlet goes beyond right wall, ax = gauntlet_max moves it back to the right wall
 mg_no_right:
     cmp ax,[gauntlet_x]
-    je mg_done             ; did not move: nothing to redraw
+    je mg_done             ; if ax remained the same as the in did not move: nothing to redraw
     mov cx,[gauntlet_x]
     mov dx,GAUNTLET_Y
     call erase_sprite      ; restore the background under the old position
@@ -797,7 +808,7 @@ reset_game:
     call draw_play_screen
     call start_round
     call seed_rand
-    mov byte [spawn_wait],0
+    mov byte [spawn_wait],0		;restarts the spawn counter, so the first object appears a full 20 frames after the round begins, not sooner because of a leftover count.
     ret
 	
 	; sets the clock back to 2:00 and shows it
