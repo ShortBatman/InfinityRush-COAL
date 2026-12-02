@@ -15,18 +15,14 @@ OBJ_SIZE   equ 8
 FALL_SPEED equ 2
 FALL_LIMIT equ 152
 spawn_wait db 0
-spawn_n    db 0
 COLLIDE_X  equ 20
 COLLIDE_Y  equ 20
 bg_seg dw 0
 STATE_START equ 0
 STATE_PLAY  equ 1
 STATE_ENDED equ 2
-COL_BLACK  equ 0
 COL_HUD    equ 1
 COL_SKY    equ 2
-COL_LAVA   equ 3
-COL_LAVA2  equ 4
 COL_GROUND equ 5
 COL_WHITE  equ 6
 state     db STATE_START
@@ -44,7 +40,7 @@ start:
     int 0x10				;calls the IVT and AH=00 is to select "set video mode" and AL=13 means VGA 320x200, 256 colours
     mov ax,0xA000			; address of vga memory like 0xb800 is for display memory
     mov es,ax              ; ES = video memory
-    call font_init			; in fonts.asm
+    call font_init			; in font.asm
     mov ax,cs
     add ax,0x1000			; a 64kb segment is reserved at the top and will be represented by bg_seg
     mov [bg_seg],ax        ; hidden background copy lives here

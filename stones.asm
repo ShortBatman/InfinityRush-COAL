@@ -159,13 +159,3 @@ sprite_stone_soul:
 
 stone_sprites:
     dw sprite_stone_space,sprite_stone_mind,sprite_stone_reality,sprite_stone_power,sprite_stone_time,sprite_stone_soul
-
-stone_name_ptrs:
-    dw stone_name_space,stone_name_mind,stone_name_reality,stone_name_power,stone_name_time,stone_name_soul
-
-stone_name_space db 'SPACE',0
-stone_name_mind db 'MIND',0
-stone_name_reality db 'REALITY',0
-stone_name_power db 'POWER',0
-stone_name_time db 'TIME',0
-stone_name_soul db 'SOUL',0
